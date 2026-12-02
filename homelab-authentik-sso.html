@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Identity & SSO in the Homelab with Authentik — dword4</title>
+
+<meta name="description" content="Every service in my homelab used to have its own login, its own password and its own idea of who the admin was. Here is how Authentik became the single..." />
+<meta property="og:title" content="Identity & SSO in the Homelab with Authentik" />
+<meta property="og:type" content="article" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://dword4.github.io/theme/css/main.css" />
+  <link rel="stylesheet" href="https://dword4.github.io/theme/css/pygments.css" />
+
+
+  <script src="https://cdn.counter.dev/script.js" data-id="73758749-b152-4acd-80e7-11da6c5a7f74" data-utcoffset="-5"></script>
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="site-title"><a href="https://dword4.github.io/">dword4</a></div>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="https://dword4.github.io/">Posts</a>
+        <a href="https://dword4.github.io/pages/about-me.html">About</a>
+        <a href="https://dword4.github.io/archives.html">Archive</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+<article>
+  <header class="article-header">
+    <h1 class="article-title">Identity <span class="amp">&amp;</span> <span class="caps">SSO</span> in the Homelab with&nbsp;Authentik</h1>
+    <div class="article-meta">
+      <time datetime="2026-12-02T00:00:00-05:00">December 2, 2026</time>
+      <span class="dot">&middot;</span>
+      <a href="https://dword4.github.io/category/homelab.html">homelab</a>
+      <span class="dot">&middot;</span>
+      <span>dword4</span>
+    </div>
+  </header>
+
+  <div class="article-body">
+    <p>Before I had a proper identity layer, logging into my homelab looked a lot like logging into the internet circa 2005. Grafana had an admin account, Netbox had a different admin account, Proxmox had root plus whatever I created that week, and half of the remaining apps had a default password I had definitely meant to change. Every new service was another set of credentials going into the password manager, and taking access <em>away</em> from something meant remembering every place it had been granted. This post is about how I fixed that with <strong>Authentik</strong>, and the handful of things that tripped me up along the&nbsp;way.</p>
+<h2>Why Run an IdP at&nbsp;Home?</h2>
+<p>The obvious answer is convenience: one login, one <span class="caps">MFA</span> prompt, done. That is genuinely nice, but it is not really why I did&nbsp;it.</p>
+<p>The real reason is the same reason I built the <span class="caps">PKI</span>. At work, identity is something that already exists. Someone wired up Okta or Entra years ago and you just click the tile. That makes it very easy to never actually learn how <span class="caps">OIDC</span> works, what a client secret is protecting, or why the redirect <span class="caps">URI</span> has to match exactly. Running my own identity provider forced me to learn all of that by breaking it&nbsp;repeatedly.</p>
+<p>There is also a practical security angle. With one IdP in front of everything, I have one place to enforce <span class="caps">MFA</span>, one place to see who logged in where, and one place to turn somebody off. That is a much better story than &#8220;I think I changed that&nbsp;password.&#8221;</p>
+<h2>Why&nbsp;Authentik?</h2>
+<p>I looked at the usual suspects. <strong>Keycloak</strong> is the heavyweight and very capable, but it felt like more Java than I wanted to babysit for a household. <strong>Authelia</strong> is lean and great at forward auth, but I wanted a full IdP with a user portal and proper <span class="caps">OIDC</span>/<span class="caps">SAML</span> provider support. <strong>Authentik</strong> landed in the middle: it speaks <span class="caps">OIDC</span>, <span class="caps">SAML</span>, <span class="caps">LDAP</span> and proxy auth, has a clean admin <span class="caps">UI</span>, and gives users an application portal that looks a lot like the Okta dashboard I stare at every day at&nbsp;work.</p>
+<p>For deployment I opted to save a few headaches and simply rolled out a <span class="caps">LXC</span> container in Proxmox to proxmox, at some point I may go back and turn it into a docker container with a compose file but this works for&nbsp;now.</p>
+<h2>How the Pieces Fit&nbsp;Together</h2>
+<p>Authentik has its own vocabulary, and getting it straight early saves a lot of&nbsp;confusion:</p>
+<table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>What it actually is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Provider</strong></td>
+<td><em>How</em> an app authenticates: OAuth2/<span class="caps">OIDC</span>, <span class="caps">SAML</span>, <span class="caps">LDAP</span> or Proxy</td>
+</tr>
+<tr>
+<td><strong>Application</strong></td>
+<td><em>What</em> the user sees in the portal, linked to exactly one provider</td>
+</tr>
+<tr>
+<td><strong>Flow</strong></td>
+<td>The sequence of steps a login (or enrollment, or recovery) goes through</td>
+</tr>
+<tr>
+<td><strong>Stage</strong></td>
+<td>A single step in a flow: identify the user, check a password, prompt for <span class="caps">MFA</span></td>
+</tr>
+<tr>
+<td><strong>Outpost</strong></td>
+<td>A component that sits in front of apps that cannot do <span class="caps">SSO</span> themselves</td>
+</tr>
+<tr>
+<td><strong>Policy</strong></td>
+<td>Rules that decide whether a user can use an application or pass a stage</td>
+</tr>
+</tbody>
+</table>
+<p>Once that clicked, the setup for any new service became a predictable checklist: create the provider, create the application, bind a group policy so only the right people can see it, and plug the client details into the&nbsp;app.</p>
+<h2>Apps That Speak <span class="caps">OIDC</span></h2>
+<p>The best case is an application that supports <span class="caps">OIDC</span> natively. <strong>Grafana</strong> and <strong>Netbox</strong> both fall into this bucket, and they are where I&nbsp;started.</p>
+<p>Grafana is a good example of how little config this actually takes.&nbsp;Under <code>[auth.generic_oauth]</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[auth.generic_oauth]</span>
+<span class="na">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">true</span>
+<span class="na">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">Authentik</span>
+<span class="na">client_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;from authentik&gt;</span>
+<span class="na">client_secret</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&lt;from infisical&gt;</span>
+<span class="na">scopes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">openid email profile</span>
+<span class="na">auth_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">https://auth.int.itsn.network/application/o/authorize/</span>
+<span class="na">token_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">https://auth.int.itsn.network/application/o/token/</span>
+<span class="na">api_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">https://auth.int.itsn.network/application/o/userinfo/</span>
+<span class="na">role_attribute_path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">contains(groups, &#39;Grafana Admins&#39;) &amp;&amp; &#39;Admin&#39; || &#39;Viewer&#39;</span>
+</code></pre></div>
+
+<p>That last line is the part I like the most. Grafana roles are driven entirely by Authentik group membership, so making someone an admin is a group change in one place rather than a setting buried inside Grafana. Netbox works the same way through its social auth backend, with groups mapped onto Netbox&nbsp;permissions.</p>
+<p>Notice the client secret line. Those secrets live in <strong>Infisical</strong> alongside everything else, not in a config file sitting in a repo. If I ever have to rotate one, it is a change in Infisical and a redeploy, not a scavenger&nbsp;hunt.</p>
+<h2>Apps That&nbsp;Don&#8217;t</h2>
+<p>Not everything speaks <span class="caps">OIDC</span>. Plenty of self-hosted apps either have no authentication at all or have a single shared login that was clearly an afterthought. For those, Authentik&#8217;s <strong>proxy provider</strong> with an <strong>outpost</strong> does the&nbsp;work.</p>
+<p>The idea is simple: <strong>Nginx Proxy Manager</strong> already sits in front of most of my web apps, so I configure it to check every request against the Authentik outpost (forward auth) before passing it through. If you do not have a valid session, you get bounced to the Authentik login page first. The app itself never knows anything&nbsp;happened.</p>
+<p>It is not as elegant as native <span class="caps">OIDC</span>, since the app has no idea who you are and cannot do per-user permissions, but it turns &#8220;anyone on the <span class="caps">VLAN</span> can open this&#8221; into &#8220;only people in the right group can open this,&#8221; which is a big step up for very little&nbsp;effort.</p>
+<p>At the moment only Grafana and Netbox are tied into Authentik however I am pondering more low-risk options to add into it as I am still somewhat wary of putting something like Forgejo behind it and risking breaking a lot of&nbsp;things.</p>
+<h2>The <span class="caps">PKI</span>&nbsp;Dependency</h2>
+<p>This is where the previous post comes back around. My first attempt at <span class="caps">OIDC</span> with Grafana failed with an error that, after a lot of squinting, boiled down to &#8220;I do not trust the server you are sending me to.&#8221; <span class="caps">OIDC</span> clients make back-channel calls to the IdP to exchange codes for tokens and fetch user info, and those calls verify <span class="caps">TLS</span>. A self-signed cert on Authentik meant every single integration was broken in a slightly different way, with a slightly different flag to ignore&nbsp;it.</p>
+<p>Once Authentik had a real certificate issued from <strong>NestCA</strong> via <strong>Certwarden</strong>, and the NestCA root was in the trust store of every client, all of that went away. If you are planning to do <span class="caps">SSO</span> at home, do the <span class="caps">PKI</span> first. I did it in the wrong order and paid for&nbsp;it.</p>
+<h2>Things That Bit&nbsp;Me</h2>
+<ul>
+<li><strong>Redirect URIs are exact.</strong> A trailing&nbsp;slash, <code>http</code> vs <code>https</code>, or the wrong hostname and the login fails with an error that rarely tells you which one it&nbsp;was.</li>
+<li><strong>Do not lock yourself out.</strong> Keep a break-glass local admin account on Authentik itself and on anything critical like Proxmox. <span class="caps">SSO</span> is great right up until the IdP is the thing that is&nbsp;down.</li>
+<li><strong>Logout is harder than login.</strong> Logging out of an app does not log you out of Authentik, and vice versa. Set the end-session <span class="caps">URL</span> on clients that support it, and accept that some apps simply will not&nbsp;cooperate.</li>
+<li><strong>Groups are the whole game.</strong> It is tempting to assign apps to individual users when there are only a few of you. Do groups from the start; it costs nothing and you will want it&nbsp;later.</li>
+<li><strong>Back it up.</strong> Authentik is now a dependency for nearly everything. Its database belongs in the backup plan with the same priority as anything else that would ruin a&nbsp;weekend.</li>
+</ul>
+<h2>Was It Worth&nbsp;It?</h2>
+<p>Yes, and more than the <span class="caps">PKI</span> work, the payoff was immediate. Adding a new service now takes a few minutes in the Authentik <span class="caps">UI</span>, <span class="caps">MFA</span> happens in one place, and the password manager entry count stopped growing. Taking access away is a group change instead of a memory&nbsp;test.</p>
+<p>More importantly, I finally understand what is happening when I click that <span class="caps">SSO</span> tile at work. Authorization codes, token endpoints, claims and scopes went from vocabulary I recognized to things I have debugged at 11pm. That is the whole point of the&nbsp;homelab.</p>
+<p>Next up, I want to tie Forgejo and Infisical into Authentik as well so the last few holdouts finally get a single front&nbsp;door.</p>
+<p>#Authentik #<span class="caps">SSO</span> #<span class="caps">OIDC</span> #Homelab&nbsp;#Identity</p>
+  </div>
+
+</article>
+
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      &copy;  dword4
+    </div>
+  </footer>
+
+</body>
+</html>
