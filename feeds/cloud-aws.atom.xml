@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>dword4 - cloud-aws</title><link href="https://dword4.github.io/" rel="alternate"/><link href="https://dword4.github.io/feeds/cloud-aws.atom.xml" rel="self"/><id>https://dword4.github.io/</id><updated>2020-08-26T00:00:00-04:00</updated><subtitle>DevOps, Terraform, AWS and an over-engineered homelab run like production.</subtitle><entry><title>Monitoring on AWS with CloudWatch Agent and Procstat</title><link href="https://dword4.github.io/monitoring-cloudwatch-agent-procstat.html" rel="alternate"/><published>2020-08-26T00:00:00-04:00</published><updated>2020-08-26T00:00:00-04:00</updated><author><name>dword4</name></author><id>tag:dword4.github.io,2020-08-26:/monitoring-cloudwatch-agent-procstat.html</id><summary type="html">&lt;p&gt;Install CloudWatch agent with procstat on an &lt;span class="caps"&gt;EC2&lt;/span&gt; instance and configure a metric alarm in&amp;nbsp;CloudWatch&lt;/p&gt;</summary><content type="html">&lt;p&gt;One of the first issues I ran into was with &lt;span class="caps"&gt;IAM&lt;/span&gt; Policies, or lack thereof . Specifically it was the managed policy &lt;strong&gt;CloudWatchAgentServerPolicy&lt;/strong&gt; which needed to be added. The telltale sign that you forgot to add this Policy is an error message in the Agent logs, seen&amp;nbsp;below&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;2020-08-17T22:46:18Z E! refresh EC2 Instance Tags failed: NoCredentialProviders: no valid providers in chain&amp;lt;br&amp;gt;caused by: EnvAccessKeyNotFound: failed to find credentials in the environment.
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;The procstat plugin fortunately is already part of the Agent from install, but it still needs to be configured. In order to do this you have to add a configuration file specific to your monitoring needs. For old school admins the easiest way to think of procstat is that it basically ties into the ps tool. It’s like doing&amp;nbsp;a &lt;code&gt;ps -ef | grep&lt;/code&gt; to find something about a running&amp;nbsp;process.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;[root@lab-master amazon-cloudwatch-agent.d]# pwd
+/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.d
+[root@lab-master amazon-cloudwatch-agent.d]# cat processes
+{
+    &amp;quot;metrics&amp;quot;: {
+        &amp;quot;metrics_collected&amp;quot;: {
+            &amp;quot;procstat&amp;quot;: [
+                {
+                    &amp;quot;pattern&amp;quot;: &amp;quot;nginx: master process /usr/sbin/nginx&amp;quot;,
+                    &amp;quot;measurement&amp;quot;: [
+                        &amp;quot;pid_count&amp;quot;
+                    ]
+                }
+            ]
+        }
+    }
+}
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;This will get us far enough that now we can see values in the Metrics view of CloudWatch. Once we have data there its time to construct a metric alarm. My goal was to use Terraform however its less painful to do in the &lt;span class="caps"&gt;AWS&lt;/span&gt;&amp;nbsp;console.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;resource &amp;quot;aws_cloudwatch_metric_alarm&amp;quot; &amp;quot;nginx-master&amp;quot; {
+  alarm_name = &amp;quot;nginx master alarm&amp;quot;
+  comparison_operator = &amp;quot;LessThanThreshold&amp;quot;
+  evaluation_periods = 1
+  datapoints_to_alarm = 1
+  metric_name = &amp;quot;procstat_lookup_pid_count&amp;quot;
+  namespace = &amp;quot;CWAgent&amp;quot;
+  period = &amp;quot;300&amp;quot;
+  statistic = &amp;quot;Average&amp;quot;
+  threshold = &amp;quot;1&amp;quot;
+  alarm_description = &amp;quot;Checks for the presence of an nginx-master process&amp;quot;
+  alarm_actions = [aws_sns_topic.pagerduty_standard_alarms.arn]
+  insufficient_data_actions = []
+  treat_missing_data = &amp;quot;missing&amp;quot;
+  dimensions = {
+    &amp;quot;AutoScalingGroupName&amp;quot; = &amp;quot;some-ASG-YXI8VDT6MBE3&amp;quot;
+    &amp;quot;ImageId&amp;quot;       = &amp;quot;some-ami&amp;quot;
+    &amp;quot;InstanceId&amp;quot;    = &amp;quot;some-instance-id&amp;quot;
+    &amp;quot;InstanceType&amp;quot;  = &amp;quot;t3a.large&amp;quot;
+    &amp;quot;pattern&amp;quot;       = &amp;quot;nginx: master process /usr/sbin/nginx&amp;quot;
+    &amp;quot;pid_finder&amp;quot;    = &amp;quot;native&amp;quot;
+  }
+}
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;The alarm creation proved to be a lot harder than I had expected, taking up several hours. I had to re-create things in my lab setup twice and do a Terraform import. The problem turned out to be that the dimensions{} block is not optional despite what the Terraform docs say. Had it said the fields were all required I probably would have saved days of&amp;nbsp;time&lt;/p&gt;
+&lt;h2&gt;Polish&amp;nbsp;Work&lt;/h2&gt;
+&lt;p&gt;In the process of working things out I hard coded a lot of values in the Dimensions {} block. Naturally that is not good practice, especially with IaaS so I will need to rework it to use variables instead. Also the alarm names should utilize the Terraform workspace values for better&amp;nbsp;naming.&lt;/p&gt;</content><category term="cloud-aws"/><category term="AWS"/><category term="CloudWatch"/><category term="procstat"/><category term="EC2"/><category term="monitoring"/></entry></feed>

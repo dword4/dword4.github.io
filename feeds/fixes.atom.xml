@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>dword4 - fixes</title><link href="https://dword4.github.io/" rel="alternate"/><link href="https://dword4.github.io/feeds/fixes.atom.xml" rel="self"/><id>https://dword4.github.io/</id><updated>2020-01-12T00:00:00-05:00</updated><subtitle>DevOps, Terraform, AWS and an over-engineered homelab run like production.</subtitle><entry><title>Apple 7th Gen iPad + Smart Cover Fix</title><link href="https://dword4.github.io/apple-7th-gen-ipad-smart-cover-fix.html" rel="alternate"/><published>2020-01-12T00:00:00-05:00</published><updated>2020-01-12T00:00:00-05:00</updated><author><name>dword</name></author><id>tag:dword4.github.io,2020-01-12:/apple-7th-gen-ipad-smart-cover-fix.html</id><summary type="html">&lt;hr&gt;
+&lt;p&gt;Perhaps the most frustrating part of using the Apple Smart Cover with the 7th Gen iPad is that the keyboard just randomly stops working from time to time with no real rhyme or reason as to why. After lots of searching around and not getting anywhere I finally found a …&lt;/p&gt;</summary><content type="html">&lt;hr&gt;
+&lt;p&gt;Perhaps the most frustrating part of using the Apple Smart Cover with the 7th Gen iPad is that the keyboard just randomly stops working from time to time with no real rhyme or reason as to why. After lots of searching around and not getting anywhere I finally found a solution that works like a&amp;nbsp;charm&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;Physically disconnect cover from the&amp;nbsp;iPad&lt;/li&gt;
+&lt;li&gt;Reconnect the&amp;nbsp;cover&lt;/li&gt;
+&lt;li&gt;use Cmd + Tab to switch through a few&amp;nbsp;apps&lt;/li&gt;
+&lt;li&gt;resume typing because Apple hasn&amp;#8217;t fixed this in the software&amp;nbsp;yet&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;Considering I have seen articles from like 2 years ago where this was an issue it really feels like Apple should have fixed this by now but nope, an up to date 7th generation iPad in 2020 is still having this issue. Makes me wonder what that premium price tag for most Apple goods go to if not fixing/refining the&amp;nbsp;products.&lt;/p&gt;</content><category term="fixes"/><category term="apple"/><category term="fix"/><category term="ios"/><category term="ipad"/></entry></feed>

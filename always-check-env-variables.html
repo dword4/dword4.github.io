@@ -6,15 +6,22 @@
   <title>Crontab – Always Check your Environment Variables — dword4</title>
 
 <meta name="description" content="Always remember to check environment variables folks" />
+<link rel="canonical" href="https://dword4.github.io/always-check-env-variables.html" />
 <meta property="og:title" content="Crontab – Always Check your Environment Variables" />
 <meta property="og:type" content="article" />
-
+<meta property="og:url" content="https://dword4.github.io/always-check-env-variables.html" />
+<meta property="og:description" content="Always remember to check environment variables folks" />
+<meta property="article:published_time" content="2016-06-16T00:00:00-04:00" />
+<meta property="article:section" content="general" />  <meta property="og:site_name" content="dword4" />
+  <meta name="twitter:card" content="summary" />
+<meta name="twitter:site" content="@dw0rd4" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/main.css" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/pygments.css" />
 
+  <link rel="alternate" type="application/atom+xml" href="https://dword4.github.io/feeds/all.atom.xml" title="dword4 — All posts" />
 
   <script src="https://cdn.counter.dev/script.js" data-id="73758749-b152-4acd-80e7-11da6c5a7f74" data-utcoffset="-5"></script>
 </head>
@@ -47,7 +54,7 @@
 
   <div class="article-body">
     <hr>
-<p>So I have been running into this issue for like a month now where a script that I can run from the command line by hand executes fine, but when I try to run it via a crontab job it just goes absolutely pear shaped without any real explanation.  Finally I got some time at the beginning of a shift to sit with one of our senior guys to take a look at it as the script provides data the entire team uses and when it doesn&#8217;t run they get cranky.  It turns out that the environment my cron jobs run as is highly different, as indicated by the following which is obtained by adding adding a line to output env to a text file every time the crontab job&nbsp;ran.</p>
+<p>So I have been running into this issue for like a month now where a script that I can run from the command line by hand executes fine, but when I try to run it via a crontab job it just goes absolutely pear shaped without any real explanation.  Finally I got some time at the beginning of a shift to sit with one of our senior guys to take a look at it as the script provides data the entire team uses and when it doesn&#8217;t run they get cranky.  It turns out that the environment my cron jobs run as is highly different, as indicated by the following which is obtained by adding a line to output env to a text file every time the crontab job&nbsp;ran.</p>
 <div class="highlight"><pre><span></span><code><span class="nv">XDG_SESSION_ID</span><span class="o">=</span><span class="m">159</span>
 <span class="nv">SHELL</span><span class="o">=</span>/bin/sh
 <span class="nv">OLDPWD</span><span class="o">=</span>/home/dword
@@ -87,7 +94,7 @@
 <span class="w"> </span><span class="nv">OLDPWD</span><span class="o">=</span>/home/dword/labmap/web
 </code></pre></div>
 
-<p>Notice the path statement is very sparse when cron outputs the environment variables, turns out that anemic path lacked access to fping which was integral to my script building out a list of live hosts within our lab environment. Once that was fixed the cron jobs hum along nicely and churn out an updated map of the lab every hour without me doing anything and now I know that crontabjobs run with fairly different environment variables than scripts manually ran and can cause all kinds of havoc if you don&#8217;t use full explicit path statements in your bash scripts that you plan to&nbsp;automate.</p>
+<p>Notice the path statement is very sparse when cron outputs the environment variables, turns out that anemic path lacked access to fping which was integral to my script building out a list of live hosts within our lab environment. Once that was fixed the cron jobs hum along nicely and churn out an updated map of the lab every hour without me doing anything and now I know that crontab jobs run with fairly different environment variables than scripts manually ran and can cause all kinds of havoc if you don&#8217;t use full explicit path statements in your bash scripts that you plan to&nbsp;automate.</p>
   </div>
 
 </article>
@@ -98,7 +105,7 @@
   <footer class="site-footer">
     <div class="container">
       &copy;  dword4
-    </div>
+&nbsp;&mdash;&nbsp;DevOps, Terraform, AWS and an over-engineered homelab run like production.    </div>
   </footer>
 
 </body>

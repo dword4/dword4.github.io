@@ -5,14 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>About Me — dword4</title>
 
-  <meta name="description" content="" />
-
+<meta name="description" content="DevOps engineer writing about Terraform, AWS, CI/CD and an over-engineered homelab that gets run like production." />
+<link rel="canonical" href="https://dword4.github.io/pages/about-me.html" />
+<meta property="og:title" content="About Me" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://dword4.github.io/pages/about-me.html" />
+<meta property="og:description" content="DevOps engineer writing about Terraform, AWS, CI/CD and an over-engineered homelab that gets run like production." />
+  <meta property="og:site_name" content="dword4" />
+  <meta name="twitter:card" content="summary" />
+<meta name="twitter:site" content="@dw0rd4" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/main.css" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/pygments.css" />
 
+  <link rel="alternate" type="application/atom+xml" href="https://dword4.github.io/feeds/all.atom.xml" title="dword4 — All posts" />
 
   <script src="https://cdn.counter.dev/script.js" data-id="73758749-b152-4acd-80e7-11da6c5a7f74" data-utcoffset="-5"></script>
 </head>
@@ -36,13 +44,33 @@
     <h1 class="article-title">About&nbsp;Me</h1>
   </header>
   <div class="article-body">
-    <p>Semi-professional nerd working currently in the DevOps space but I have done traditional systems admin, cloud engineering and all manner of other roles inbetween.
-I write Python a lot, Terraform a little and every now and then Ansible or Chef.  When I am not napping, coding or otherwise working I probably am thinking about code/naps or trying 
+    <p>Semi-professional nerd currently working in the DevOps space. Before that I did traditional systems administration, cloud engineering and all manner of other roles in between.
+I write Python a lot, Terraform more than I used to, and every now and then Ansible or Chef. When I am not napping, coding or otherwise working, I am probably thinking about code/naps or trying
 to keep up with yard&nbsp;work.</p>
-<h1>Places you can find&nbsp;me</h1>
-<p><a href="https://gitlab.com/dword4">Gitlab</a></p>
-<p><a href="https://github.com/dword4">Github</a></p>
-<p><a href="https://twitter.com/dw0rd4">Twitter</a></p>
+<p>This blog is mostly where I write down the things that took me way too long to figure out, in the hope that it saves someone else (usually future me) the&nbsp;trouble.</p>
+<h2>What I Write&nbsp;About</h2>
+<h3>The&nbsp;Homelab</h3>
+<p>My homelab started as a few spare machines running random services and has slowly turned into something that looks a lot like enterprise infrastructure: Cisco switching, Ruckus APs, <span class="caps">VLAN</span> segmentation, Proxmox and Unraid for compute, and a Grafana/Prometheus/Loki stack watching all of it. The rule is simple: build it for learning, but run it like&nbsp;production.</p>
+<p>I am writing it up as a&nbsp;series:</p>
+<ul>
+<li><a href="https://dword4.github.io/homelab-overview-infrastructure-tour.html">Part 1: A tour of the whole&nbsp;setup</a></li>
+<li><a href="https://dword4.github.io/homelab-pki.html">Part 2: Running an internal <span class="caps">PKI</span></a> with NestCA and Certwarden,&nbsp;so <code>curl -k</code> can finally&nbsp;retire</li>
+<li><a href="https://dword4.github.io/homelab-authentik-sso.html">Part 3: Identity and <span class="caps">SSO</span> with Authentik</a>, so every service stops having its own admin&nbsp;password</li>
+</ul>
+<p>Secrets management with Infisical and <span class="caps">CI</span>/<span class="caps">CD</span> with Forgejo Actions is up&nbsp;next.</p>
+<h3>Terraform <span class="amp">&amp;</span> <span class="caps">AWS</span></h3>
+<p>A lot of my day job is infrastructure as code on <span class="caps">AWS</span>, and Terraform keeps giving me things to write about: <a href="https://dword4.github.io/terraform-basics-importing.html">importing existing resources</a>, <a href="https://dword4.github.io/aws-terraform-bug.html">a long-standing bug around <span class="caps">AWS</span> Firewall Manager</a>, and smaller tricks like <a href="https://dword4.github.io/aws-subnet-by-name.html">selecting subnets by name</a>. At home the same tools (Terraform with the Proxmox provider, plus Ansible) turn spinning up a new <span class="caps">VM</span> into a&nbsp;single <code>terraform apply</code>.</p>
+<h3><span class="caps">CI</span>/<span class="caps">CD</span> <span class="amp">&amp;</span>&nbsp;Automation</h3>
+<p>I have spent a lot of time inside pipelines, sometimes happily. <a href="https://dword4.github.io/ci-headaches.html">GitLab <span class="caps">CI</span> frustrations</a>, <a href="https://dword4.github.io/optimizing-cicd-pipelines.html">speeding up slow pipelines</a>, <a href="https://dword4.github.io/aws-switch-vault-jenkins.html">Vault and <span class="caps">AWS</span> account switching in Jenkins</a> and <a href="https://dword4.github.io/api-results-loop.html">dealing with APIs that won&#8217;t tell you how many results they have</a> all came out of real&nbsp;work.</p>
+<h3>Hockey <span class="amp">&amp;</span> the <span class="caps">NHL</span> <span class="caps">API</span></h3>
+<p>Years ago I got fed up with the <span class="caps">NHL</span>&#8217;s website and started documenting their undocumented <span class="caps">API</span>. That turned into a community project with a lot of contributors, plus a side project called <a href="https://dword4.github.io/hockey-info-release-1.html">hockey-info</a> that I eventually <a href="https://dword4.github.io/sunsetting-hockey-info.html">sunset</a>. I still have a soft spot for&nbsp;it.</p>
+<h2>Places You Can Find&nbsp;Me</h2>
+<ul>
+<li><a href="https://gitlab.com/dword4">GitLab</a></li>
+<li><a href="https://github.com/dword4">GitHub</a></li>
+<li><a href="https://twitter.com/dw0rd4">Twitter</a></li>
+</ul>
+<p>You can also follow along with the <a href="/feeds/all.atom.xml">Atom feed</a>.</p>
   </div>
 </article>
     </div>
@@ -51,7 +79,7 @@ to keep up with yard&nbsp;work.</p>
   <footer class="site-footer">
     <div class="container">
       &copy;  dword4
-    </div>
+&nbsp;&mdash;&nbsp;DevOps, Terraform, AWS and an over-engineered homelab run like production.    </div>
   </footer>
 
 </body>

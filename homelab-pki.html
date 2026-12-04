@@ -6,15 +6,22 @@
   <title>PKI in the Homelab — dword4</title>
 
 <meta name="description" content="I got tired of clicking through certificate warnings and typing curl -k, so I built an internal CA. Here’s how NestCA and Certwarden fit together, why..." />
+<link rel="canonical" href="https://dword4.github.io/homelab-pki.html" />
 <meta property="og:title" content="PKI in the Homelab" />
 <meta property="og:type" content="article" />
-
+<meta property="og:url" content="https://dword4.github.io/homelab-pki.html" />
+<meta property="og:description" content="I got tired of clicking through certificate warnings and typing curl -k, so I built an internal CA. Here’s how NestCA and Certwarden fit together, why distributing trust is the hard part, and what..." />
+<meta property="article:published_time" content="2026-10-28T00:00:00-04:00" />
+<meta property="article:section" content="homelab" />  <meta property="og:site_name" content="dword4" />
+  <meta name="twitter:card" content="summary" />
+<meta name="twitter:site" content="@dw0rd4" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/main.css" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/pygments.css" />
 
+  <link rel="alternate" type="application/atom+xml" href="https://dword4.github.io/feeds/all.atom.xml" title="dword4 — All posts" />
 
   <script src="https://cdn.counter.dev/script.js" data-id="73758749-b152-4acd-80e7-11da6c5a7f74" data-utcoffset="-5"></script>
 </head>
@@ -48,7 +55,7 @@
   <div class="article-body">
     <p>For a long time my homelab had a dirty little secret: a browser full of &#8220;Your connection is not private&#8221; warnings that I had trained myself to click straight through, and a shell history littered&nbsp;with <code>curl -k</code>. I would never let that fly at work, so eventually I got tired of letting it fly at home. This is the story of how I ended up running my own certificate authority, and what I wish I had known before I&nbsp;started.</p>
 <h2>Why&nbsp;Bother?</h2>
-<p>The honest answer is that it started as annoyance and turned into a learning exercise. Once I had Authentik handing out <span class="caps">SSO</span> via <span class="caps">OIDC</span>, Forgejo running <span class="caps">CI</span>, Infisical holding secrets and a pile of other services all talking to each other over <span class="caps">HTTPS</span>, the self-signed cert shortcuts stopped being a minor nuisance and started being actual breakage. <span class="caps">OIDC</span> clients refuse to talk to an IdP they dont trust, <span class="caps">CI</span> runners fail builds on certificate errors, and every tool has its own special flag for ignoring them (none of which are the same flag,&nbsp;naturally).</p>
+<p>The honest answer is that it started as annoyance and turned into a learning exercise. Once I had Authentik handing out <span class="caps">SSO</span> via <span class="caps">OIDC</span>, Forgejo running <span class="caps">CI</span>, Infisical holding secrets and a pile of other services all talking to each other over <span class="caps">HTTPS</span>, the self-signed cert shortcuts stopped being a minor nuisance and started being actual breakage. <span class="caps">OIDC</span> clients refuse to talk to an IdP they don&#8217;t trust, <span class="caps">CI</span> runners fail builds on certificate errors, and every tool has its own special flag for ignoring them (none of which are the same flag,&nbsp;naturally).</p>
 <p>The other reason is that <span class="caps">PKI</span> is one of those topics that is easy to hand-wave in a work environment because someone else set it up years ago. Building one from scratch forces you to actually understand what a trust chain is, who is vouching for whom, and what breaks when the answer is&nbsp;nobody.</p>
 <h2>The&nbsp;Setup</h2>
 <p>The short version of my current&nbsp;layout:</p>
@@ -88,7 +95,7 @@
   <footer class="site-footer">
     <div class="container">
       &copy;  dword4
-    </div>
+&nbsp;&mdash;&nbsp;DevOps, Terraform, AWS and an over-engineered homelab run like production.    </div>
   </footer>
 
 </body>

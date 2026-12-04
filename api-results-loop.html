@@ -6,15 +6,22 @@
   <title>Looping Unknown API Results — dword4</title>
 
 <meta name="description" content="Dealing with APIs that return unknown numbers of results" />
+<link rel="canonical" href="https://dword4.github.io/api-results-loop.html" />
 <meta property="og:title" content="Looping Unknown API Results" />
 <meta property="og:type" content="article" />
-
+<meta property="og:url" content="https://dword4.github.io/api-results-loop.html" />
+<meta property="og:description" content="Dealing with APIs that return unknown numbers of results" />
+<meta property="article:published_time" content="2025-12-12T00:00:00-05:00" />
+<meta property="article:section" content="programming" />  <meta property="og:site_name" content="dword4" />
+  <meta name="twitter:card" content="summary" />
+<meta name="twitter:site" content="@dw0rd4" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/main.css" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/pygments.css" />
 
+  <link rel="alternate" type="application/atom+xml" href="https://dword4.github.io/feeds/all.atom.xml" title="dword4 — All posts" />
 
   <script src="https://cdn.counter.dev/script.js" data-id="73758749-b152-4acd-80e7-11da6c5a7f74" data-utcoffset="-5"></script>
 </head>
@@ -46,7 +53,7 @@
   </header>
 
   <div class="article-body">
-    <p>ome APIs do not tell you how many results you have to work with, so you end up blindly looping until a failure which is not generally&nbsp;ideal. </p>
+    <p>Some APIs do not tell you how many results you have to work with, so you end up blindly looping until a failure which is not generally&nbsp;ideal. </p>
 <p><code>api/v1/projects</code> </p>
 <p>Take the endpoint above, lets say it takes two possible&nbsp;parameters</p>
 <p><code>size</code> which represents the number of results returned by the current&nbsp;call
@@ -58,7 +65,7 @@ api/v1/projects?size=20&amp;offset=40
 ...
 </code></pre></div>
 
-<p>But we must remember we don&#8217;t <em>know</em> how many of these calls we may need to make without cheating and looking at say the web interface this <span class="caps">API</span> is used to build. To help simulate this experience I threw together a very rudimentery script to imitate the idea of an unknown sized list we can use to work&nbsp;against</p>
+<p>But we must remember we don&#8217;t <em>know</em> how many of these calls we may need to make without cheating and looking at say the web interface this <span class="caps">API</span> is used to build. To help simulate this experience I threw together a very rudimentary script to imitate the idea of an unknown sized list we can use to work&nbsp;against</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
 
 <span class="n">MAX</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">randint</span><span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="mi">500</span><span class="p">)</span>
@@ -102,7 +109,7 @@ api/v1/projects?size=20&amp;offset=40
     <span class="n">offset</span> <span class="o">+=</span> <span class="n">SIZE</span>
 </code></pre></div>
 
-<p>This loops until there is a failure to set the variable <strong>set_of_projects</strong> from the return from grab_projects() so we don&#8217;t know how many times it will loop, only that there will eventually be and end and we stop looping when thats hit. In order to allow us to collect all of the information we have a list called <strong>batches</strong> to which we append <strong>set_of_projects</strong> on each iteration of the loop, then after we are done we can flatten it into something we can use elsewhere by using a list&nbsp;comprehension</p>
+<p>This loops until there is a failure to set the variable <strong>set_of_projects</strong> from the return from grab_projects() so we don&#8217;t know how many times it will loop, only that there will eventually be an end and we stop looping when that&#8217;s hit. In order to allow us to collect all of the information we have a list called <strong>batches</strong> to which we append <strong>set_of_projects</strong> on each iteration of the loop, then after we are done we can flatten it into something we can use elsewhere by using a list&nbsp;comprehension</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># flatten the list of lists</span>
 <span class="n">all_projects</span> <span class="o">=</span> <span class="p">[</span><span class="n">project</span> <span class="k">for</span> <span class="n">batch</span> <span class="ow">in</span> <span class="n">batches</span> <span class="k">for</span> <span class="n">project</span> <span class="ow">in</span> <span class="n">batch</span><span class="p">]</span>
 </code></pre></div>
@@ -174,7 +181,7 @@ api/v1/projects?size=20&amp;offset=40
   <footer class="site-footer">
     <div class="container">
       &copy;  dword4
-    </div>
+&nbsp;&mdash;&nbsp;DevOps, Terraform, AWS and an over-engineered homelab run like production.    </div>
   </footer>
 
 </body>

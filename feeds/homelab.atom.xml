@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>dword4 - homelab</title><link href="https://dword4.github.io/" rel="alternate"/><link href="https://dword4.github.io/feeds/homelab.atom.xml" rel="self"/><id>https://dword4.github.io/</id><updated>2026-12-02T00:00:00-05:00</updated><subtitle>DevOps, Terraform, AWS and an over-engineered homelab run like production.</subtitle><entry><title>Identity &amp; SSO in the Homelab with Authentik</title><link href="https://dword4.github.io/homelab-authentik-sso.html" rel="alternate"/><published>2026-12-02T00:00:00-05:00</published><updated>2026-12-02T00:00:00-05:00</updated><author><name>dword4</name></author><id>tag:dword4.github.io,2026-12-02:/homelab-authentik-sso.html</id><summary type="html">&lt;p&gt;Every service in my homelab used to have its own login, its own password and its own idea of who the admin was. Here is how Authentik became the single front door, how &lt;span class="caps"&gt;OIDC&lt;/span&gt; and forward auth fit together, and why it only worked once the &lt;span class="caps"&gt;PKI&lt;/span&gt; was in&amp;nbsp;place.&lt;/p&gt;</summary><content type="html">&lt;p&gt;Before I had a proper identity layer, logging into my homelab looked a lot like logging into the internet circa 2005. Grafana had an admin account, Netbox had a different admin account, Proxmox had root plus whatever I created that week, and half of the remaining apps had a default password I had definitely meant to change. Every new service was another set of credentials going into the password manager, and taking access &lt;em&gt;away&lt;/em&gt; from something meant remembering every place it had been granted. This post is about how I fixed that with &lt;strong&gt;Authentik&lt;/strong&gt;, and the handful of things that tripped me up along the&amp;nbsp;way.&lt;/p&gt;
+&lt;h2&gt;Why Run an IdP at&amp;nbsp;Home?&lt;/h2&gt;
+&lt;p&gt;The obvious answer is convenience: one login, one &lt;span class="caps"&gt;MFA&lt;/span&gt; prompt, done. That is genuinely nice, but it is not really why I did&amp;nbsp;it.&lt;/p&gt;
+&lt;p&gt;The real reason is the same reason I built the &lt;span class="caps"&gt;PKI&lt;/span&gt;. At work, identity is something that already exists. Someone wired up Okta or Entra years ago and you just click the tile. That makes it very easy to never actually learn how &lt;span class="caps"&gt;OIDC&lt;/span&gt; works, what a client secret is protecting, or why the redirect &lt;span class="caps"&gt;URI&lt;/span&gt; has to match exactly. Running my own identity provider forced me to learn all of that by breaking it&amp;nbsp;repeatedly.&lt;/p&gt;
+&lt;p&gt;There is also a practical security angle. With one IdP in front of everything, I have one place to enforce &lt;span class="caps"&gt;MFA&lt;/span&gt;, one place to see who logged in where, and one place to turn somebody off. That is a much better story than &amp;#8220;I think I changed that&amp;nbsp;password.&amp;#8221;&lt;/p&gt;
+&lt;h2&gt;Why&amp;nbsp;Authentik?&lt;/h2&gt;
+&lt;p&gt;I looked at the usual suspects. &lt;strong&gt;Keycloak&lt;/strong&gt; is the heavyweight and very capable, but it felt like more Java than I wanted to babysit for a household. &lt;strong&gt;Authelia&lt;/strong&gt; is lean and great at forward auth, but I wanted a full IdP with a user portal and proper &lt;span class="caps"&gt;OIDC&lt;/span&gt;/&lt;span class="caps"&gt;SAML&lt;/span&gt; provider support. &lt;strong&gt;Authentik&lt;/strong&gt; landed in the middle: it speaks &lt;span class="caps"&gt;OIDC&lt;/span&gt;, &lt;span class="caps"&gt;SAML&lt;/span&gt;, &lt;span class="caps"&gt;LDAP&lt;/span&gt; and proxy auth, has a clean admin &lt;span class="caps"&gt;UI&lt;/span&gt;, and gives users an application portal that looks a lot like the Okta dashboard I stare at every day at&amp;nbsp;work.&lt;/p&gt;
+&lt;p&gt;For deployment I opted to save a few headaches and simply rolled out a &lt;span class="caps"&gt;LXC&lt;/span&gt; container in Proxmox to proxmox, at some point I may go back and turn it into a docker container with a compose file but this works for&amp;nbsp;now.&lt;/p&gt;
+&lt;h2&gt;How the Pieces Fit&amp;nbsp;Together&lt;/h2&gt;
+&lt;p&gt;Authentik has its own vocabulary, and getting it straight early saves a lot of&amp;nbsp;confusion:&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;Concept&lt;/th&gt;
+&lt;th&gt;What it actually is&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;Provider&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;&lt;em&gt;How&lt;/em&gt; an app authenticates: OAuth2/&lt;span class="caps"&gt;OIDC&lt;/span&gt;, &lt;span class="caps"&gt;SAML&lt;/span&gt;, &lt;span class="caps"&gt;LDAP&lt;/span&gt; or Proxy&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;Application&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;&lt;em&gt;What&lt;/em&gt; the user sees in the portal, linked to exactly one provider&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;Flow&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;The sequence of steps a login (or enrollment, or recovery) goes through&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;Stage&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;A single step in a flow: identify the user, check a password, prompt for &lt;span class="caps"&gt;MFA&lt;/span&gt;&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;Outpost&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;A component that sits in front of apps that cannot do &lt;span class="caps"&gt;SSO&lt;/span&gt; themselves&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;&lt;strong&gt;Policy&lt;/strong&gt;&lt;/td&gt;
+&lt;td&gt;Rules that decide whether a user can use an application or pass a stage&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;Once that clicked, the setup for any new service became a predictable checklist: create the provider, create the application, bind a group policy so only the right people can see it, and plug the client details into the&amp;nbsp;app.&lt;/p&gt;
+&lt;h2&gt;Apps That Speak &lt;span class="caps"&gt;OIDC&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;The best case is an application that supports &lt;span class="caps"&gt;OIDC&lt;/span&gt; natively. &lt;strong&gt;Grafana&lt;/strong&gt; and &lt;strong&gt;Netbox&lt;/strong&gt; both fall into this bucket, and they are where I&amp;nbsp;started.&lt;/p&gt;
+&lt;p&gt;Grafana is a good example of how little config this actually takes.&amp;nbsp;Under &lt;code&gt;[auth.generic_oauth]&lt;/code&gt;:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;&lt;span class="k"&gt;[auth.generic_oauth]&lt;/span&gt;
+&lt;span class="na"&gt;enabled&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;true&lt;/span&gt;
+&lt;span class="na"&gt;name&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;Authentik&lt;/span&gt;
+&lt;span class="na"&gt;client_id&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;&amp;lt;from authentik&amp;gt;&lt;/span&gt;
+&lt;span class="na"&gt;client_secret&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;&amp;lt;from infisical&amp;gt;&lt;/span&gt;
+&lt;span class="na"&gt;scopes&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;openid email profile&lt;/span&gt;
+&lt;span class="na"&gt;auth_url&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;https://auth.int.itsn.network/application/o/authorize/&lt;/span&gt;
+&lt;span class="na"&gt;token_url&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;https://auth.int.itsn.network/application/o/token/&lt;/span&gt;
+&lt;span class="na"&gt;api_url&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;https://auth.int.itsn.network/application/o/userinfo/&lt;/span&gt;
+&lt;span class="na"&gt;role_attribute_path&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="o"&gt;=&lt;/span&gt;&lt;span class="w"&gt; &lt;/span&gt;&lt;span class="s"&gt;contains(groups, &amp;#39;Grafana Admins&amp;#39;) &amp;amp;&amp;amp; &amp;#39;Admin&amp;#39; || &amp;#39;Viewer&amp;#39;&lt;/span&gt;
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;That last line is the part I like the most. Grafana roles are driven entirely by Authentik group membership, so making someone an admin is a group change in one place rather than a setting buried inside Grafana. Netbox works the same way through its social auth backend, with groups mapped onto Netbox&amp;nbsp;permissions.&lt;/p&gt;
+&lt;p&gt;Notice the client secret line. Those secrets live in &lt;strong&gt;Infisical&lt;/strong&gt; alongside everything else, not in a config file sitting in a repo. If I ever have to rotate one, it is a change in Infisical and a redeploy, not a scavenger&amp;nbsp;hunt.&lt;/p&gt;
+&lt;h2&gt;Apps That&amp;nbsp;Don&amp;#8217;t&lt;/h2&gt;
+&lt;p&gt;Not everything speaks &lt;span class="caps"&gt;OIDC&lt;/span&gt;. Plenty of self-hosted apps either have no authentication at all or have a single shared login that was clearly an afterthought. For those, Authentik&amp;#8217;s &lt;strong&gt;proxy provider&lt;/strong&gt; with an &lt;strong&gt;outpost&lt;/strong&gt; does the&amp;nbsp;work.&lt;/p&gt;
+&lt;p&gt;The idea is simple: &lt;strong&gt;Nginx Proxy Manager&lt;/strong&gt; already sits in front of most of my web apps, so I configure it to check every request against the Authentik outpost (forward auth) before passing it through. If you do not have a valid session, you get bounced to the Authentik login page first. The app itself never knows anything&amp;nbsp;happened.&lt;/p&gt;
+&lt;p&gt;It is not as elegant as native &lt;span class="caps"&gt;OIDC&lt;/span&gt;, since the app has no idea who you are and cannot do per-user permissions, but it turns &amp;#8220;anyone on the &lt;span class="caps"&gt;VLAN&lt;/span&gt; can open this&amp;#8221; into &amp;#8220;only people in the right group can open this,&amp;#8221; which is a big step up for very little&amp;nbsp;effort.&lt;/p&gt;
+&lt;p&gt;At the moment only Grafana and Netbox are tied into Authentik however I am pondering more low-risk options to add into it as I am still somewhat wary of putting something like Forgejo behind it and risking breaking a lot of&amp;nbsp;things.&lt;/p&gt;
+&lt;h2&gt;The &lt;span class="caps"&gt;PKI&lt;/span&gt;&amp;nbsp;Dependency&lt;/h2&gt;
+&lt;p&gt;This is where the previous post comes back around. My first attempt at &lt;span class="caps"&gt;OIDC&lt;/span&gt; with Grafana failed with an error that, after a lot of squinting, boiled down to &amp;#8220;I do not trust the server you are sending me to.&amp;#8221; &lt;span class="caps"&gt;OIDC&lt;/span&gt; clients make back-channel calls to the IdP to exchange codes for tokens and fetch user info, and those calls verify &lt;span class="caps"&gt;TLS&lt;/span&gt;. A self-signed cert on Authentik meant every single integration was broken in a slightly different way, with a slightly different flag to ignore&amp;nbsp;it.&lt;/p&gt;
+&lt;p&gt;Once Authentik had a real certificate issued from &lt;strong&gt;NestCA&lt;/strong&gt; via &lt;strong&gt;Certwarden&lt;/strong&gt;, and the NestCA root was in the trust store of every client, all of that went away. If you are planning to do &lt;span class="caps"&gt;SSO&lt;/span&gt; at home, do the &lt;span class="caps"&gt;PKI&lt;/span&gt; first. I did it in the wrong order and paid for&amp;nbsp;it.&lt;/p&gt;
+&lt;h2&gt;Things That Bit&amp;nbsp;Me&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Redirect URIs are exact.&lt;/strong&gt; A trailing&amp;nbsp;slash, &lt;code&gt;http&lt;/code&gt; vs &lt;code&gt;https&lt;/code&gt;, or the wrong hostname and the login fails with an error that rarely tells you which one it&amp;nbsp;was.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Do not lock yourself out.&lt;/strong&gt; Keep a break-glass local admin account on Authentik itself and on anything critical like Proxmox. &lt;span class="caps"&gt;SSO&lt;/span&gt; is great right up until the IdP is the thing that is&amp;nbsp;down.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Logout is harder than login.&lt;/strong&gt; Logging out of an app does not log you out of Authentik, and vice versa. Set the end-session &lt;span class="caps"&gt;URL&lt;/span&gt; on clients that support it, and accept that some apps simply will not&amp;nbsp;cooperate.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Groups are the whole game.&lt;/strong&gt; It is tempting to assign apps to individual users when there are only a few of you. Do groups from the start; it costs nothing and you will want it&amp;nbsp;later.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Back it up.&lt;/strong&gt; Authentik is now a dependency for nearly everything. Its database belongs in the backup plan with the same priority as anything else that would ruin a&amp;nbsp;weekend.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;Was It Worth&amp;nbsp;It?&lt;/h2&gt;
+&lt;p&gt;Yes, and more than the &lt;span class="caps"&gt;PKI&lt;/span&gt; work, the payoff was immediate. Adding a new service now takes a few minutes in the Authentik &lt;span class="caps"&gt;UI&lt;/span&gt;, &lt;span class="caps"&gt;MFA&lt;/span&gt; happens in one place, and the password manager entry count stopped growing. Taking access away is a group change instead of a memory&amp;nbsp;test.&lt;/p&gt;
+&lt;p&gt;More importantly, I finally understand what is happening when I click that &lt;span class="caps"&gt;SSO&lt;/span&gt; tile at work. Authorization codes, token endpoints, claims and scopes went from vocabulary I recognized to things I have debugged at 11pm. That is the whole point of the&amp;nbsp;homelab.&lt;/p&gt;
+&lt;p&gt;Next up, I want to tie Forgejo and Infisical into Authentik as well so the last few holdouts finally get a single front&amp;nbsp;door.&lt;/p&gt;
+&lt;p&gt;#Authentik #&lt;span class="caps"&gt;SSO&lt;/span&gt; #&lt;span class="caps"&gt;OIDC&lt;/span&gt; #Homelab&amp;nbsp;#Identity&lt;/p&gt;</content><category term="homelab"/></entry><entry><title>PKI in the Homelab</title><link href="https://dword4.github.io/homelab-pki.html" rel="alternate"/><published>2026-10-28T00:00:00-04:00</published><updated>2026-10-28T00:00:00-04:00</updated><author><name>dword4</name></author><id>tag:dword4.github.io,2026-10-28:/homelab-pki.html</id><summary type="html">&lt;p&gt;I got tired of clicking through certificate warnings and typing curl -k, so I built an internal &lt;span class="caps"&gt;CA&lt;/span&gt;. Here&amp;#8217;s how NestCA and Certwarden fit together, why distributing trust is the hard part, and what I&amp;#8217;d do&amp;nbsp;differently.&lt;/p&gt;</summary><content type="html">&lt;p&gt;For a long time my homelab had a dirty little secret: a browser full of &amp;#8220;Your connection is not private&amp;#8221; warnings that I had trained myself to click straight through, and a shell history littered&amp;nbsp;with &lt;code&gt;curl -k&lt;/code&gt;. I would never let that fly at work, so eventually I got tired of letting it fly at home. This is the story of how I ended up running my own certificate authority, and what I wish I had known before I&amp;nbsp;started.&lt;/p&gt;
+&lt;h2&gt;Why&amp;nbsp;Bother?&lt;/h2&gt;
+&lt;p&gt;The honest answer is that it started as annoyance and turned into a learning exercise. Once I had Authentik handing out &lt;span class="caps"&gt;SSO&lt;/span&gt; via &lt;span class="caps"&gt;OIDC&lt;/span&gt;, Forgejo running &lt;span class="caps"&gt;CI&lt;/span&gt;, Infisical holding secrets and a pile of other services all talking to each other over &lt;span class="caps"&gt;HTTPS&lt;/span&gt;, the self-signed cert shortcuts stopped being a minor nuisance and started being actual breakage. &lt;span class="caps"&gt;OIDC&lt;/span&gt; clients refuse to talk to an IdP they don&amp;#8217;t trust, &lt;span class="caps"&gt;CI&lt;/span&gt; runners fail builds on certificate errors, and every tool has its own special flag for ignoring them (none of which are the same flag,&amp;nbsp;naturally).&lt;/p&gt;
+&lt;p&gt;The other reason is that &lt;span class="caps"&gt;PKI&lt;/span&gt; is one of those topics that is easy to hand-wave in a work environment because someone else set it up years ago. Building one from scratch forces you to actually understand what a trust chain is, who is vouching for whom, and what breaks when the answer is&amp;nbsp;nobody.&lt;/p&gt;
+&lt;h2&gt;The&amp;nbsp;Setup&lt;/h2&gt;
+&lt;p&gt;The short version of my current&amp;nbsp;layout:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;NestCA&lt;/strong&gt; is my internal certificate&amp;nbsp;authority&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Certwarden&lt;/strong&gt; sits in front of it and handles requesting, renewing and distributing certificates over &lt;span class="caps"&gt;ACME&lt;/span&gt;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Technitium&lt;/strong&gt; serves&amp;nbsp;the &lt;code&gt;int.itsn.network&lt;/code&gt; zone so everything has a real&amp;nbsp;hostname&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Nginx Proxy Manager&lt;/strong&gt; terminates &lt;span class="caps"&gt;TLS&lt;/span&gt; for a lot of the web&amp;nbsp;apps&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Every service that lives&amp;nbsp;under &lt;code&gt;*.int.itsn.network&lt;/code&gt; gets a valid certificate, and I went with a wildcard to keep things simple. Is a wildcard the most security-minded choice? No, one stolen key opens up the whole domain. But for a network where I am the only admin and the alternative is a hundred individual certs to babysit, I was happy to make that&amp;nbsp;trade.&lt;/p&gt;
+&lt;p&gt;&amp;#91;&lt;span class="caps"&gt;DREW&lt;/span&gt;: add a sentence or two here on how NestCA is built (software, root vs intermediate, where the root key lives) and how long your certs are valid for. I did not want to guess at those&amp;nbsp;details.]&lt;/p&gt;
+&lt;h2&gt;Certwarden Is the Part That Makes It&amp;nbsp;Livable&lt;/h2&gt;
+&lt;p&gt;Issuing a certificate once is easy. Issuing it every few weeks forever and getting the new one to the right place is the part that kills homelab &lt;span class="caps"&gt;PKI&lt;/span&gt; projects. Anyone can follow a guide and generate a cert, then forget about it until it expires on a Saturday night and half the house stops&amp;nbsp;working.&lt;/p&gt;
+&lt;p&gt;Certwarden changed that for me by treating certificates as something with a lifecycle rather than a file I generated once. It requests them, renews them before they expire, and gives the consuming services a stable place to fetch the current version. The first time a certificate rotated on its own and nothing noticed, I stared at the logs for a while waiting for the other shoe to drop. It never&amp;nbsp;did.&lt;/p&gt;
+&lt;h2&gt;Distributing Trust (The Actually Painful&amp;nbsp;Part)&lt;/h2&gt;
+&lt;p&gt;Here is the thing nobody warns you about: running a &lt;span class="caps"&gt;CA&lt;/span&gt; is the easy half. The hard half is getting every single client to trust&amp;nbsp;it.&lt;/p&gt;
+&lt;p&gt;Browsers and workstations are the simple case, you import the root once and you are done. The pain shows up in all the places you forget about. Forgejo Actions runners need to trust NestCA or every pipeline that talks to an internal service falls over. Containers carry their own trust stores, so a service that works fine on the host can fail the instant it runs in a container that has never heard of your &lt;span class="caps"&gt;CA&lt;/span&gt;. Wiring up the Infisical integration for my pipelines meant chasing down &lt;span class="caps"&gt;TLS&lt;/span&gt; chain problems in more than one place, and at least once the mysterious &amp;#8220;&lt;span class="caps"&gt;TLS&lt;/span&gt; issue&amp;#8221; I spent an evening on turned out to be a typo in the hostname.&amp;nbsp;Classic.&lt;/p&gt;
+&lt;p&gt;The lesson I took away is to treat the trust store like any other piece of configuration. Put the root cert in your Ansible roles and your base images from day one, and you stop discovering missing trust one broken pipeline at a&amp;nbsp;time.&lt;/p&gt;
+&lt;h2&gt;What I Would Do&amp;nbsp;Differently&lt;/h2&gt;
+&lt;p&gt;If I were starting over I would be more deliberate up front about the boring&amp;nbsp;things:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Decide how the root and intermediates are structured &lt;em&gt;before&lt;/em&gt; issuing anything, because changing it later means re-trusting&amp;nbsp;everywhere&lt;/li&gt;
+&lt;li&gt;Bake the &lt;span class="caps"&gt;CA&lt;/span&gt; into base images and configuration management&amp;nbsp;immediately&lt;/li&gt;
+&lt;li&gt;Put expiry monitoring in place early. Prometheus and Grafana are already in my stack, so watching certificate expiry dates is a small amount of work that saves a very annoying&amp;nbsp;outage&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;Was It Worth&amp;nbsp;It?&lt;/h2&gt;
+&lt;p&gt;Absolutely, though not for the reason I expected. The padlock in the browser is nice, and no longer&amp;nbsp;typing &lt;code&gt;-k&lt;/code&gt; is nicer. What I really got was a much better mental model of how trust works, which has paid off at work more than&amp;nbsp;once.&lt;/p&gt;
+&lt;p&gt;The pain is front-loaded. It is miserable until the first time everything just works, and then it quietly stops being something you think about at all. I think that is about the best thing you can say about any piece of&amp;nbsp;infrastructure.&lt;/p&gt;
+&lt;p&gt;#&lt;span class="caps"&gt;PKI&lt;/span&gt; #Homelab #&lt;span class="caps"&gt;TLS&lt;/span&gt;&amp;nbsp;#Certwarden&lt;/p&gt;</content><category term="homelab"/></entry><entry><title>My Homelab - Building a Production-Grade Network at Home</title><link href="https://dword4.github.io/homelab-overview-infrastructure-tour.html" rel="alternate"/><published>2026-06-08T00:00:00-04:00</published><updated>2026-06-08T00:00:00-04:00</updated><author><name>dword4</name></author><id>tag:dword4.github.io,2026-06-08:/homelab-overview-infrastructure-tour.html</id><summary type="html">&lt;p&gt;A tour of my home lab infrastructure — from Cisco switching and Ruckus APs through Proxmox/Unraid compute, &lt;span class="caps"&gt;VLAN&lt;/span&gt; segmentation, internal &lt;span class="caps"&gt;PKI&lt;/span&gt;, &lt;span class="caps"&gt;SSO&lt;/span&gt; with Authentik, a full Grafana/Loki observability stack, and GitOps-style &lt;span class="caps"&gt;CI&lt;/span&gt;/&lt;span class="caps"&gt;CD&lt;/span&gt; with Forgejo and Infisical. Built for learning, operated like&amp;nbsp;production.&lt;/p&gt;</summary><content type="html">&lt;p&gt;Over the years, my homelab has evolved from a few spare machines running random services into something that genuinely resembles enterprise infrastructure — complete with VLANs, &lt;span class="caps"&gt;SSO&lt;/span&gt;, internal &lt;span class="caps"&gt;PKI&lt;/span&gt;, &lt;span class="caps"&gt;CI&lt;/span&gt;/&lt;span class="caps"&gt;CD&lt;/span&gt; pipelines, and a full observability stack. Here&amp;#8217;s a tour of what I&amp;#8217;m running and&amp;nbsp;why.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2&gt;The&amp;nbsp;Hardware&lt;/h2&gt;
+&lt;p&gt;The foundation is a &lt;strong&gt;Cisco &lt;span class="caps"&gt;C891F&lt;/span&gt;&lt;/strong&gt; router paired with a &lt;strong&gt;Cisco &lt;span class="caps"&gt;C3560CX&lt;/span&gt;&lt;/strong&gt; switch, giving me proper enterprise-grade L3 switching at the edge. Wireless is handled by a pair of &lt;strong&gt;Ruckus R710&lt;/strong&gt; access points running Unleashed firmware — these are enterprise APs and the Wi-Fi quality shows&amp;nbsp;it.&lt;/p&gt;
+&lt;p&gt;For compute, I run two &lt;strong&gt;Proxmox&lt;/strong&gt; hypervisor nodes and two &lt;strong&gt;Unraid&lt;/strong&gt; servers alongside a bare metal Linux dev machine. A &lt;strong&gt;Raspberry Pi 4&lt;/strong&gt; and &lt;strong&gt;Pi 5&lt;/strong&gt; round out the fleet, handling lightweight workloads and edge tasks. It&amp;#8217;s more iron than most people have in a datacenter closet, but there&amp;#8217;s always something to run on&amp;nbsp;it.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2&gt;Network&amp;nbsp;Segmentation&lt;/h2&gt;
+&lt;p&gt;The network is divided into four&amp;nbsp;VLANs:&lt;/p&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;&lt;span class="caps"&gt;VLAN&lt;/span&gt;&lt;/th&gt;
+&lt;th&gt;Name&lt;/th&gt;
+&lt;th&gt;Purpose&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;10&lt;/td&gt;
+&lt;td&gt;Trusted&lt;/td&gt;
+&lt;td&gt;Daily drivers, workstations&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;20&lt;/td&gt;
+&lt;td&gt;IoT&lt;/td&gt;
+&lt;td&gt;Smart home devices, cameras&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;30&lt;/td&gt;
+&lt;td&gt;Guest&lt;/td&gt;
+&lt;td&gt;Visitor Wi-Fi&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;99&lt;/td&gt;
+&lt;td&gt;Management&lt;/td&gt;
+&lt;td&gt;Infrastructure access&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;span class="caps"&gt;DNS&lt;/span&gt; is handled internally by &lt;strong&gt;Technitium&lt;/strong&gt;&amp;nbsp;at &lt;code&gt;192.168.99.3&lt;/code&gt;, resolving&amp;nbsp;the &lt;code&gt;int.itsn.network&lt;/code&gt; domain for all internal services. This makes service discovery clean and consistent — every self-hosted app gets a proper&amp;nbsp;hostname.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2&gt;Identity &lt;span class="amp"&gt;&amp;amp;&lt;/span&gt; &lt;span class="caps"&gt;PKI&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;One of the more &amp;#8220;enterprise-y&amp;#8221; things I&amp;#8217;ve built is a proper identity layer. &lt;strong&gt;Authentik&lt;/strong&gt; serves as my &lt;span class="caps"&gt;SSO&lt;/span&gt;/IdP — think of it as a self-hosted Okta portal. Services like Grafana and Netbox authenticate via &lt;span class="caps"&gt;OIDC&lt;/span&gt;, so there&amp;#8217;s a single login experience across the&amp;nbsp;stack.&lt;/p&gt;
+&lt;p&gt;Certificates are managed by &lt;strong&gt;Certwarden&lt;/strong&gt;, backed by an internal &lt;span class="caps"&gt;CA&lt;/span&gt; called &lt;strong&gt;NestCA&lt;/strong&gt;. Every service&amp;nbsp;on &lt;code&gt;*.int.itsn.network&lt;/code&gt; gets a valid &lt;span class="caps"&gt;TLS&lt;/span&gt; cert via wildcard, which means no browser warnings and&amp;nbsp;no &lt;code&gt;curl -k&lt;/code&gt; shortcuts. Real &lt;span class="caps"&gt;TLS&lt;/span&gt;,&amp;nbsp;internally.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2&gt;Observability&lt;/h2&gt;
+&lt;p&gt;The observability stack centers on &lt;strong&gt;Grafana&lt;/strong&gt; with &lt;strong&gt;Prometheus&lt;/strong&gt; for metrics and &lt;strong&gt;Loki + Promtail&lt;/strong&gt; for log aggregation. Logs flow in from Proxmox hypervisors, Ruckus APs (via rsyslog), and various services — all centralized and queryable from a single Grafana&amp;nbsp;instance.&lt;/p&gt;
+&lt;p&gt;This isn&amp;#8217;t just a dashboard for show. When something breaks at 2am, the logs are&amp;nbsp;there.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2&gt;&lt;span class="caps"&gt;CI&lt;/span&gt;/&lt;span class="caps"&gt;CD&lt;/span&gt; &lt;span class="amp"&gt;&amp;amp;&lt;/span&gt;&amp;nbsp;Secrets&lt;/h2&gt;
+&lt;p&gt;&lt;strong&gt;Forgejo&lt;/strong&gt; (a self-hosted Gitea fork) hosts my code, and &lt;strong&gt;Forgejo Actions&lt;/strong&gt; handles &lt;span class="caps"&gt;CI&lt;/span&gt;/&lt;span class="caps"&gt;CD&lt;/span&gt; — pipelines that build, test, and deploy against internal infrastructure with &lt;span class="caps"&gt;SSL&lt;/span&gt; trust properly configured against&amp;nbsp;NestCA.&lt;/p&gt;
+&lt;p&gt;Secrets are managed by a self-hosted &lt;strong&gt;Infisical&lt;/strong&gt; instance&amp;nbsp;at &lt;code&gt;infisical.int.itsn.network&lt;/code&gt;. Machine identities authenticate to pull secrets at runtime, keeping credentials out of repos and environment&amp;nbsp;variables.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2&gt;Infrastructure as&amp;nbsp;Code&lt;/h2&gt;
+&lt;p&gt;&lt;span class="caps"&gt;VM&lt;/span&gt; provisioning on Proxmox is fully automated with &lt;strong&gt;Terraform&lt;/strong&gt; (using&amp;nbsp;the &lt;code&gt;bpg/proxmox&lt;/code&gt; provider) and &lt;strong&gt;Ansible&lt;/strong&gt; for configuration management. Cloud-init Ubuntu 24.04 templates make spinning up new VMs a&amp;nbsp;single &lt;code&gt;terraform apply&lt;/code&gt;. &lt;span class="caps"&gt;AWS&lt;/span&gt; infrastructure is also managed via&amp;nbsp;Terraform.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2&gt;Self-Hosted&amp;nbsp;Services&lt;/h2&gt;
+&lt;p&gt;The application layer is dense. A sampling of what&amp;#8217;s&amp;nbsp;running:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Nginx Proxy Manager&lt;/strong&gt; — reverse proxy and &lt;span class="caps"&gt;SSL&lt;/span&gt;&amp;nbsp;termination&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Netbox&lt;/strong&gt; — &lt;span class="caps"&gt;IPAM&lt;/span&gt; and network&amp;nbsp;documentation&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Bookstack&lt;/strong&gt; — internal&amp;nbsp;wiki&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Jellyfin + arr stack&lt;/strong&gt; — media&amp;nbsp;server&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Home Assistant&lt;/strong&gt; — home automation with Zigbee, Node-&lt;span class="caps"&gt;RED&lt;/span&gt;, Frigate &lt;span class="caps"&gt;NVR&lt;/span&gt; (object detection, &lt;span class="caps"&gt;LPR&lt;/span&gt;, face recognition), and SmartCast &lt;span class="caps"&gt;TV&lt;/span&gt;&amp;nbsp;control&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Meshtastic/LoRa&lt;/strong&gt; — off-grid mesh networking&amp;nbsp;experiments&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2&gt;Lessons&amp;nbsp;Learned&lt;/h2&gt;
+&lt;p&gt;Running homelab infrastructure at this scale teaches you things you can&amp;#8217;t get from a&amp;nbsp;tutorial:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;&lt;span class="caps"&gt;PKI&lt;/span&gt; is hard until it isn&amp;#8217;t.&lt;/strong&gt; Getting internal &lt;span class="caps"&gt;TLS&lt;/span&gt; right — &lt;span class="caps"&gt;CA&lt;/span&gt; trust, cert distribution, mTLS — is painful once and painless&amp;nbsp;forever.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Secrets management matters even at home.&lt;/strong&gt; Hardcoded credentials in&amp;nbsp;a &lt;code&gt;docker-compose.yml&lt;/code&gt; are a bad habit at any&amp;nbsp;scale.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Observability is not optional.&lt;/strong&gt; If you can&amp;#8217;t see what&amp;#8217;s happening, you&amp;#8217;re just&amp;nbsp;guessing.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Automation compounds.&lt;/strong&gt; Every hour spent on Terraform and Ansible pays back many times over.
+The homelab is never &amp;#8220;done&amp;#8221; — there&amp;#8217;s always another service to integrate, another pipeline to harden, another protocol to explore. That&amp;#8217;s the&amp;nbsp;point.&lt;/li&gt;
+&lt;/ul&gt;</content><category term="homelab"/></entry><entry><title>Simple Icinga2 Plugin</title><link href="https://dword4.github.io/simple-icinga2-plugin.html" rel="alternate"/><published>2018-07-30T00:00:00-04:00</published><updated>2018-07-30T00:00:00-04:00</updated><author><name>dword</name></author><id>tag:dword4.github.io,2018-07-30:/simple-icinga2-plugin.html</id><summary type="html">&lt;p&gt;A simple Icinga2 Plugin to build off&amp;nbsp;of&lt;/p&gt;</summary><content type="html">&lt;hr&gt;
+&lt;p&gt;I&amp;#8217;ve seen bits and pieces of the process of creating an Icinga2 (or Nagios) plugin, so here are my notes dumped straight from my&amp;nbsp;brain.&lt;/p&gt;
+&lt;p&gt;First and foremost we need a script to call from Icinga, in this case I created a very simple Python script to simply get the version of LibreNMS running on my monitoring&amp;nbsp;system.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;#!/usr/bin/python
+import argparse
+import requests
+import json
+import sys
+
+parser = argparse.ArgumentParser(description=&amp;#39;Process some integers.&amp;#39;)
+
+parser.add_argument(&amp;#39;-H&amp;#39;, action=&amp;quot;store&amp;quot;,dest=&amp;quot;host&amp;quot;, help=&amp;#39;name of host to check&amp;#39;)
+
+#parser.add_argument(&amp;#39;token&amp;#39;, metavar=&amp;#39;token&amp;#39;, help=&amp;#39;API token&amp;#39;)
+token = &amp;#39;yourAPItokenGOEShere&amp;#39;
+args = parser.parse_args()
+
+host_check = &amp;#39;http://&amp;#39;+args.host+&amp;#39;/api/v0/system&amp;#39;
+headers = {&amp;#39;X-Auth-Token&amp;#39;: token }
+r = requests.get(host_check, headers=headers,verify=False)
+
+json_string = r.text
+parsed_json = json.loads(json_string)
+
+system_status = parsed_json[&amp;#39;status&amp;#39;]
+system_ver = parsed_json[&amp;#39;system&amp;#39;][0][&amp;#39;local_ver&amp;#39;]
+
+if system_status == &amp;#39;ok&amp;#39;:
+    ret = &amp;quot;status: &amp;quot;+system_status+&amp;quot; version:&amp;quot;+system_ver
+    print(ret)
+    sys.exit(0)
+elif system_status != &amp;#39;ok&amp;#39;:
+    ret = &amp;quot;status: &amp;quot;+system_status+&amp;quot; version:&amp;quot;+system_ver
+    print(ret)
+    sys.exit(3)
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;This is a pretty simple script, you could call it with ./check_lnms_ver.py -H 192.168.1.100 to see how it works.  With the script working the next portion is done in the command line, first create the directory that will later be referenced as&amp;nbsp;CustomPluginDir&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;# mkdir -p /opt/monitoring/plugins&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;Now we need to tell Icinga2 about the directory, this is done in a few different&amp;nbsp;places&lt;/p&gt;
+&lt;p&gt;in &lt;strong&gt;/etc/icinga2/constants.conf&lt;/strong&gt; add the&amp;nbsp;following&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;const CustomPluginDir = &amp;amp;#8220;/opt/monitoring/plugins&amp;amp;#8221;&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;and in &lt;strong&gt;/etc/icinga2/conf.d/commands.conf&lt;/strong&gt; we add the following&amp;nbsp;block&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;object CheckCommand &amp;quot;check-lnms&amp;quot; {
+    command = [ CustomPluginDir + &amp;quot;/check_librenms.py&amp;quot; ]
+
+    arguments = {
+        &amp;quot;-H&amp;quot; = &amp;quot;$address$&amp;quot;
+    }
+}
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;The block above defines the custom command, specifies the script we created first and also passes the correct flags.  Now its time to add the check into the hosts.conf file, so place the following block into &lt;strong&gt;/etc/icinga2/conf.d/hosts.conf&lt;/strong&gt;&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;object Host &amp;quot;itsj-lnms&amp;quot; {
+        address = &amp;quot;192.168.1.85&amp;quot;
+        check_command = &amp;quot;check-lnms&amp;quot;
+}
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;And with that we wait for the next polling cycle and should see something like the screenshot below
+&lt;a href="images/Greenshot-2018-07-30-14.18.48.png"&gt;&lt;img alt="screenshot" src="images/Greenshot-2018-07-30-14.18.48.png"&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;This is a highly simplistic example, but figuring it out was necessary for me because I had to port some existing code from Ruby to Python so I wanted to know exactly how a plugin was created to understand what values were returned and how it all fits&amp;nbsp;together.&lt;/p&gt;</content><category term="Homelab"/><category term="homelab"/><category term="linux"/><category term="programming"/><category term="icinga"/><category term="monitoring"/></entry><entry><title>Homelab: Synology failure post-mortem</title><link href="https://dword4.github.io/synology-post-mortem.html" rel="alternate"/><published>2018-07-02T00:00:00-04:00</published><updated>2018-07-02T00:00:00-04:00</updated><author><name>dword</name></author><id>tag:dword4.github.io,2018-07-02:/synology-post-mortem.html</id><summary type="html">&lt;p&gt;a post-mortem of my Synology storage system&amp;#8217;s&amp;nbsp;failure&lt;/p&gt;</summary><content type="html">&lt;hr&gt;
+&lt;p&gt;I take my homelab very seriously, its modeled after several production environments I have worked on over the years. What follows is my recap of events over a few weeks leading up to the total failure of my central storage system, my beloved Synology &lt;span class="caps"&gt;DS1515&lt;/span&gt; hosting 5.&lt;span class="caps"&gt;5TB&lt;/span&gt; of redundant network storage. The first signs of problems cropped up on May 31st and culminated over the last week in&amp;nbsp;June.&lt;/p&gt;
+&lt;!--more--&gt;
+
+&lt;h3&gt;Prelude&lt;/h3&gt;
+&lt;p&gt;So about a month ago I got a curious alert from LibreNMS about one of my servers going down. Normally this is just me patching things and not scheduling a maintenance window or something. Upon checking the server however &lt;span class="caps"&gt;SNMP&lt;/span&gt; was indeed failing, I logged in to check the server and found snmpd was well and truly hung. No big deal right? I&amp;#8217;ll just reboot it and go on my merry way. I restart the service and watch it for a few minutes and it goes funky again. Now I am wondering what the hell has changed so I start digging into the&amp;nbsp;logs.&lt;/p&gt;
+&lt;p&gt;A few minutes later I finally turn something up in /var/log/messages which points to a remote filesystem going away unexpectedly. I only had one remote filesystem mounted at the time, a &lt;span class="caps"&gt;NFS&lt;/span&gt; share for backups of VMs so I go check the storage system to see what is&amp;nbsp;up.&lt;/p&gt;
+&lt;p&gt;Upon trying to login to the web interface of the storage system I find it unresponsive, so I try to ssh to it instead. Nope, not having that either it seems, maybe it will respond to ping? Naturally that didn&amp;#8217;t work either, so now I am confused as to what is going on. About that time I check my email to see if I got any alerts but alas there nothing. Fresh out of ideas I trot myself downstairs and stab the power button a few times until it turns blue and starts coming back, a little weird it took more than one poke but&amp;nbsp;whatever.&lt;/p&gt;
+&lt;p&gt;As the storage system comes back up I hear a beep of an incoming email; seems it did in fact have a power failure and shut&amp;nbsp;down&amp;#8230;&lt;/p&gt;
+&lt;p&gt;&lt;a href="images/storage-email-1024x163.png"&gt;&lt;img alt="screenshot" src="images/storage-email-1024x163.png"&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;h3&gt;Intermission&lt;/h3&gt;
+&lt;p&gt;All is well for a few weeks, then some drunken idiot snaps a telephone pole about 1am and knocks everything offline.  Seems I sleep too heavily to hear an accident less than 50 ft away.  I also sleep too soundly to hear the chorus of &lt;span class="caps"&gt;UPS&lt;/span&gt; alert tones telling me the entire lab was about to shut down ungracefully.  The power company took a few hours to get me power back, Comcast however took two&amp;nbsp;days.&lt;/p&gt;
+&lt;p&gt;Surprisingly the lab all came back fine other than a storm of delayed alerts and some VMs that didn&amp;#8217;t start automatically.  Once I get all the alerts cleared I call it a day and go relax.  Unfortunately I was unaware that I had maybe another 24h of peace before the Synology decided to truly flake&amp;nbsp;out.&lt;/p&gt;
+&lt;h3&gt;Finale&lt;/h3&gt;
+&lt;p&gt;On June 27th out of the blue I start getting hammered with alerts via Pushover coming from the lab.  Seems a bunch of VMs on xenserver are unhappy.  Login, check and they look green in xen orchestra, what about monitoring?  Yep monitoring says they are down, starting to have flashbacks to the previous storage problems.  I run through all the same steps I have before and come to the conclusion that storage is down again.  I start it up once more and this time it takes even longer to convince the power button to work.  Later in the evening it goes down again, not even a full 24h of uptime on it.  At this point I start to accept that its probably dying and I may lose a lot of data including backups and &lt;span class="caps"&gt;VM&lt;/span&gt;&amp;nbsp;disks.&lt;/p&gt;
+&lt;p&gt;With plans in mind for a replacement I went about my business and disabled a few monitors to cut down on noise.  With those monitors disabled I started the selection process for a replacement which I&amp;#8217;m still working on.  Several hours later I get an alert that my xenserver is down.  Fast-forward 5 minutes and I get a cleared notification that its back to normal.  At this point I am tired so I just call it a night and silence my&amp;nbsp;phone.&lt;/p&gt;
+&lt;p&gt;The following day I get more of the same alerts for both xen and proxmox along with the recoveries as well.  By the afternoon I get fed up and just ignore all the alerts from both servers completely.  This of course is making my neck itch, I hate not knowing what is going on in the lab.  Several days go by and I am still wondering about the weird alerts.  I look in LibreNMS to find that its happening on a regular interval, this is&amp;nbsp;interesting!&lt;/p&gt;
+&lt;p&gt;&lt;a href="images/Greenshot-2018-07-02-16.39.57-1-1024x330.png"&gt;&lt;img alt="screenshot" src="images/Greenshot-2018-07-02-16.39.57-1-1024x330.png"&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Focusing on the monitoring system I checked crontab for a few users and didn&amp;#8217;t find anything useful. Upon checking cron.d however I finally found the culprit, or at least a smoking gun of&amp;nbsp;sorts.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;# Using this cron file requires an additional user on your system, please see install docs.
+
+33  */6   * * *   librenms    /opt/librenms/discovery.php -h all &amp;amp;gt;&amp;amp;gt; /dev/null 2&amp;amp;gt;&amp;amp;1
+*/5  *    * * *   librenms    /opt/librenms/discovery.php -h new &amp;amp;gt;&amp;amp;gt; /dev/null 2&amp;amp;gt;&amp;amp;1
+*/5  *    * * *   librenms    /opt/librenms/cronic /opt/librenms/poller-wrapper.py 16
+15   0    * * *   librenms    /opt/librenms/daily.sh &amp;amp;gt;&amp;amp;gt; /dev/null 2&amp;amp;gt;&amp;amp;1
+*    *    * * *   librenms    /opt/librenms/alerts.php &amp;amp;gt;&amp;amp;gt; /dev/null 2&amp;amp;gt;&amp;amp;1
+*/5  *    * * *   librenms    /opt/librenms/poll-billing.php &amp;amp;gt;&amp;amp;gt; /dev/null 2&amp;amp;gt;&amp;amp;1
+01   *    * * *   librenms    /opt/librenms/billing-calculate.php &amp;amp;gt;&amp;amp;gt; /dev/null 2&amp;amp;gt;&amp;amp;1
+*/5  *    * * *   librenms    /opt/librenms/check-services.php &amp;amp;gt;&amp;amp;gt; /dev/null 2&amp;amp;gt;&amp;amp;1
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;Now I know its discovery going off every 6 hours, something has to be making it angry. More clicking and clacking on my behalf and I realize that the xenserver discovery takes over 800 seconds.  By now I am fed up with the dead storage system causing me grief, its time to go nuclear.  I go into both xen and proxmox and delete the remote storage as well as any now-dead VMs that lived on it.  Backup jobs? yep deleted those as well since they weren&amp;#8217;t going to run again. One more time I restart snmpd and kick off a discovery manually and await the&amp;nbsp;results.&lt;/p&gt;
+&lt;p&gt;Another 800 seconds later I get my answer, still taking too long to complete and failing. Its still the same two servers too despite all my ministrations on them to remove the failed remote storage.  I have advanced from annoyed to frustrated to pissed at this point, I just want things back working and my alert board green. With furious typing I login to the xenserver and manually check the mount points.  What. The. Hell. There are still mount points to the remote filesystems despite Xen Orchestra and the Xen Client telling me that its gone. Tired of all this I run umount -l on the mount point,which is the least polite option I can find for removing it. Again with the restart of snmpd and a discovery and&amp;nbsp;wait.&lt;/p&gt;
+&lt;p&gt;Success! Now the discovery is much faster, but there is one more system still slowing it down a bit, the proxmox server.  A quick check reveals its also got the mount pointing hanging around so snmp is still trying to reach it and timing out.  Blow that one away and test again and now discovery is completing in under 10 seconds as opposed to 800. Eager to finally get to bed as its now midnight I re-enable all the monitors on the hypervisors and head for&amp;nbsp;sleep.&lt;/p&gt;
+&lt;h3&gt;Conclusions&lt;/h3&gt;
+&lt;p&gt;&lt;a href="images/Greenshot-2018-07-02-17.06.50-1-1024x348.png"&gt;&lt;img alt="screenshot" src="images/Greenshot-2018-07-02-17.06.50-1-1024x348.png"&gt;&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Monitoring was worth its weight in gold in this situation even for a homelab, it gave me context I didn&amp;#8217;t easily have otherwise.  Being able to look over 48 hours of data made the difference in finding the discovery process possible.  Although I still have a lot of tuning to do for better alerting getting them still prompted my action.  Another point I realized is to never rely on a single tool or information source.  I trusted both xenserver and proxmox to faithfully show me that the storage was gone but they did not.  While that is not a fault of them so much as a discrepancy between &lt;span class="caps"&gt;OS&lt;/span&gt; and applications running on top its still important to&amp;nbsp;note.&lt;/p&gt;
+&lt;p&gt;Ticketing was another valuable tool for me in writing this up afterwards.  Being able to look up dates in tickets made finding graphs much easier for me. I am more than a little proud of the fact that I wrote the &lt;a href="https://github.com/librenms/librenms/pull/8246"&gt;Gitlab Transport for LibreNMS&lt;/a&gt; myself, and its nice that its proven useful in the homelab beyond just a programming and &lt;span class="caps"&gt;OSS&lt;/span&gt; contribution&amp;nbsp;project.&lt;/p&gt;
+&lt;p&gt;As for the now dead Synology it might be possible to rescue but I am not holding my breath.  One thing is for sure, its replacement will be much larger and probably not an&amp;nbsp;appliance.&lt;/p&gt;</content><category term="homelab"/><category term="homelab"/><category term="librenms"/><category term="linux"/><category term="monitoring"/><category term="xenserver"/></entry></feed>

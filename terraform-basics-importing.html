@@ -6,15 +6,22 @@
   <title>Terraform Basics - Importing Existing Resources — dword4</title>
 
 <meta name="description" content="Very basic introduction to importing existing AWS resources" />
+<link rel="canonical" href="https://dword4.github.io/terraform-basics-importing.html" />
 <meta property="og:title" content="Terraform Basics - Importing Existing Resources" />
 <meta property="og:type" content="article" />
-
+<meta property="og:url" content="https://dword4.github.io/terraform-basics-importing.html" />
+<meta property="og:description" content="Very basic introduction to importing existing AWS resources" />
+<meta property="article:published_time" content="2026-05-13T00:00:00-04:00" />
+<meta property="article:section" content="programming" />  <meta property="og:site_name" content="dword4" />
+  <meta name="twitter:card" content="summary" />
+<meta name="twitter:site" content="@dw0rd4" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/main.css" />
   <link rel="stylesheet" href="https://dword4.github.io/theme/css/pygments.css" />
 
+  <link rel="alternate" type="application/atom+xml" href="https://dword4.github.io/feeds/all.atom.xml" title="dword4 — All posts" />
 
   <script src="https://cdn.counter.dev/script.js" data-id="73758749-b152-4acd-80e7-11da6c5a7f74" data-utcoffset="-5"></script>
 </head>
@@ -80,7 +87,7 @@
 <span class="o">}</span>
 </code></pre></div>
 
-<p>If you were to run an init and plan on this it would want to create the resource named test-vpc, however we dont want to create anything we want to import. Remember the VpcId from earlier when we looked at the available VPCs? We need to use that with import, it should look like&nbsp;this</p>
+<p>If you were to run an init and plan on this it would want to create the resource named test-vpc, however we don&#8217;t want to create anything we want to import. Remember the VpcId from earlier when we looked at the available VPCs? We need to use that with import, it should look like&nbsp;this</p>
 <div class="highlight"><pre><span></span><code>$&gt;<span class="w"> </span>terraform<span class="w"> </span>import<span class="w"> </span>aws_vpc.test_vpc<span class="w"> </span>vpc-00000000
 aws_vpc.test_vpc:<span class="w"> </span>Importing<span class="w"> </span>from<span class="w"> </span>ID<span class="w"> </span><span class="s2">&quot;vpc-00000000&quot;</span>...
 aws_vpc.test_vpc:<span class="w"> </span>Import<span class="w"> </span>prepared!
@@ -219,7 +226,7 @@ Plan:<span class="w"> </span><span class="m">1</span><span class="w"> </span>to<
   <footer class="site-footer">
     <div class="container">
       &copy;  dword4
-    </div>
+&nbsp;&mdash;&nbsp;DevOps, Terraform, AWS and an over-engineered homelab run like production.    </div>
   </footer>
 
 </body>

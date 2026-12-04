@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>dword4 - sysadmin</title><link href="https://dword4.github.io/" rel="alternate"/><link href="https://dword4.github.io/feeds/sysadmin.atom.xml" rel="self"/><id>https://dword4.github.io/</id><updated>2019-06-19T00:00:00-04:00</updated><subtitle>DevOps, Terraform, AWS and an over-engineered homelab run like production.</subtitle><entry><title>Patching CentOS 7 (and overcoming problems)</title><link href="https://dword4.github.io/patching-centos-7-and-overcoming-problems.html" rel="alternate"/><published>2019-06-19T00:00:00-04:00</published><updated>2019-06-19T00:00:00-04:00</updated><author><name>dword</name></author><id>tag:dword4.github.io,2019-06-19:/patching-centos-7-and-overcoming-problems.html</id><summary type="html">&lt;hr&gt;
+&lt;p&gt;So I was working on patching some of my Icinga infrastructure at work, and it seems that sometimes libyajl breaks things, as illustrated&amp;nbsp;below&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;root@icingasatellite ~]# yum update
+ Loaded plugins: fastestmirror, rhnplugin
+ This system is receiving updates from RHN Classic or Red Hat Satellite.
+ Loading mirror speeds from cached hostfile …&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;</summary><content type="html">&lt;hr&gt;
+&lt;p&gt;So I was working on patching some of my Icinga infrastructure at work, and it seems that sometimes libyajl breaks things, as illustrated&amp;nbsp;below&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre&gt;&lt;span&gt;&lt;/span&gt;&lt;code&gt;root@icingasatellite ~]# yum update
+ Loaded plugins: fastestmirror, rhnplugin
+ This system is receiving updates from RHN Classic or Red Hat Satellite.
+ Loading mirror speeds from cached hostfile`
+
+  * `epel: mirror.optus.net
+ Resolving Dependencies
+ --&amp;gt; Running transaction check
+ ---&amp;gt; Package icinga2.x86_64 0:2.10.4-1.el7.icinga will be updated
+ ---&amp;gt; Package icinga2.x86_64 0:2.10.5-1.el7.icinga will be an update
+ ---&amp;gt; Package icinga2-bin.x86_64 0:2.10.4-1.el7.icinga will be updated
+ ---&amp;gt; Package icinga2-bin.x86_64 0:2.10.5-1.el7.icinga will be an update
+ --&amp;gt; Processing Dependency: libyajl.so.2()(64bit) for package: icinga2-bin-2.10.5-1.el7.icinga.x86_64
+ Traceback (most recent call last):
+ File &amp;quot;/bin/yum&amp;quot;, line 29, in 
+ yummain.user_main(sys.argv[1:], exit_code=True)
+ File &amp;quot;/usr/share/yum-cli/yummain.py&amp;quot;, line 375, in user_main
+ errcode = main(args)
+ File &amp;quot;/usr/share/yum-cli/yummain.py&amp;quot;, line 239, in main
+ (result, resultmsgs) = base.buildTransaction()
+ File &amp;quot;/usr/lib/python2.7/site-packages/yum/`**`init`**`.py&amp;quot;, line 1198, in buildTransaction
+ (rescode, restring) = self.resolveDeps()
+ File &amp;quot;/usr/lib/python2.7/site-packages/yum/depsolve.py&amp;quot;, line 893, in resolveDeps
+ CheckDeps, checkinstalls, checkremoves, missing = self._resolveRequires(errors)
+ File &amp;quot;/usr/lib/python2.7/site-packages/yum/depsolve.py&amp;quot;, line 1025, in _resolveRequires
+ (checkdep, missing, errormsgs) = self._processReq(po, dep)
+ File &amp;quot;/usr/lib/python2.7/site-packages/yum/depsolve.py&amp;quot;, line 350, in _processReq
+ CheckDeps, missingdep = self._requiringFromTransaction(po, requirement, errormsgs)
+ File &amp;quot;/usr/lib/python2.7/site-packages/yum/depsolve.py&amp;quot;, line 680, in _requiringFromTransaction
+ rel=pkg.rel)
+ File &amp;quot;/usr/lib/python2.7/site-packages/yum/`**`init`**`.py&amp;quot;, line 5280, in update
+ availpkgs = self._compare_providers(availpkgs, requiringPo)
+ File &amp;quot;/usr/lib/python2.7/site-packages/yum/depsolve.py&amp;quot;, line 1648, in _compare_providers
+ bestnum = max(pkgresults.values())
+ ValueError: max() arg is an empty sequence
+&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;
+
+&lt;p&gt;Turns out the secret is simply to install yajl and yajl-devel and then I can patch successfully, really surprised nobody else out there has run into this yet but its the second time in a month I have had it happen when&amp;nbsp;patching.&lt;/p&gt;</content><category term="sysadmin"/><category term="linux"/><category term="centos7"/></entry></feed>
